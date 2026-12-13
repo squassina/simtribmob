@@ -1,0 +1,23 @@
+services:
+  app-dev:
+    build:
+      context: .
+      target: dev
+    container_name: simulador-tributario-dev
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+
+  app-preview:
+    build:
+      context: .
+      target: preview
+    container_name: simulador-tributario-preview
+    ports:
+      - "8080:80"
+    profiles:
+      - preview
