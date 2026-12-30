@@ -49,7 +49,18 @@ export function calculateProgressiveIR(taxableBase: number): number {
 }
 
 /**
- * Calcula os fatores FR1 e FR2 nos termos do art. 40 da Lei 11.196/2005
+ * Reducao do ganho de imoveis comprados ate 1988 (Lei 7.713/1988, art. 18):
+ * 100% ate 1969 e 5 pontos a menos por ano, ate 5% em 1988.
+ */
+export function computeArt18Reduction(acquisitionDate: string): number {
+  const acq = parseYearMonth(acquisitionDate);
+  if (!acq || acq.year > 1988) return 0;
+  return Math.min(100, (1989 - acq.year) * 5) / 100;
+}
+
+/**
+ * Calcula os fatores FR1 e FR2 nos termos do art. 40 da Lei 11.196/2005.
+ * Para imoveis comprados ate 31/12/1995, FR1 conta a partir de janeiro de 1996 (par. 2).
  */
 export function computeReductionFactors(
   acquisitionDate: string,
@@ -65,6 +76,7 @@ export function computeReductionFactors(
 
   const acqIdx = getMonthIndex(acq.year, acq.month);
   const saleIdx = getMonthIndex(sale.year, sale.month);
+  const jan1996Idx = getMonthIndex(1996, 1);
   const nov2005Idx = getMonthIndex(2005, 11);
   const dec2005Idx = getMonthIndex(2005, 12);
 
@@ -74,7 +86,7 @@ export function computeReductionFactors(
 
   // Imovel adquirido ate 31/12/2005
   if (acqIdx <= dec2005Idx) {
-    const m1 = acqIdx <= nov2005Idx ? nov2005Idx - acqIdx + 1 : 0;
+    const m1 = acqIdx <= nov2005Idx ? nov2005Idx - Math.max(acqIdx, jan1996Idx) + 1 : 0;
     const m2 = saleIdx >= dec2005Idx ? saleIdx - dec2005Idx + 1 : 0;
     const fr1 = m1 > 0 ? 1 / Math.pow(1.006, m1) : 1;
     const fr2 = m2 > 0 ? 1 / Math.pow(1.0035, m2) : 1;
@@ -122,11 +134,13 @@ export function calculatePropertyTax(
   );
   const reconstitutedGain = Math.max(0, round2(netSaleValue - totalFiscalCost));
 
-  const { m1, m2, fr1, fr2, combinedFactor } = computeReductionFactors(
+  const { m1, m2, fr1, fr2, combinedFactor: frFactor } = computeReductionFactors(
     property.acquisitionDate,
     property.estimatedSaleDate,
     hypothesis
   );
+  const art18Reduction = computeArt18Reduction(property.acquisitionDate);
+  const combinedFactor = (1 - art18Reduction) * frFactor;
 
   // Cenario 1: Base (sem FR1/FR2, sem custos adicionais, sem Art. 39)
   const baseC1 = grossGain;
@@ -160,6 +174,7 @@ export function calculatePropertyTax(
     m2,
     fr1,
     fr2,
+    art18Reduction,
     combinedFactor,
     baseC1,
     irC1,
@@ -344,6 +359,11 @@ export function evaluatePortfolioIbsCbs(
           : 'O enquadramento vale a partir do ano seguinte.'
       }`
     );
+    if (properties.length > 0) {
+      alerts.push(
+        'A estimativa de IBS/CBS por ano não considera o gatilho de locação. Se ele valer para o ano da venda, a venda pode ser tributada mesmo dentro dos limites de quantidade: confirme com um profissional.'
+      );
+    }
   }
   if (properties.some((p) => p.commercialActivity)) {
     alerts.push('Há imóvel marcado com atividade comercial/incorporação organizada.');

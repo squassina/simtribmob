@@ -3,6 +3,7 @@ import type { PortfolioSettings, PropertyItem } from '../types/tax';
 import {
   calculateProgressiveIR,
   calculatePropertyTax,
+  computeArt18Reduction,
   computeReductionFactors,
   evaluatePortfolioIbsCbs,
   simulatePortfolio,
@@ -62,6 +63,13 @@ describe('fatores de redução (Lei 11.196/2005, art. 40)', () => {
     expect(f.combinedFactor).toBeCloseTo(1 / (1.006 ** 11 * 1.0035 ** 12), 12);
   });
 
+  it('conta FR1 só a partir de janeiro de 1996 para compras anteriores (par. 2)', () => {
+    for (const date of ['1980-01-10', '1995-12-31', '1996-01-01']) {
+      expect(computeReductionFactors(date, '2027-06-15', 'CONSERVATIVE_PRE_2005').m1).toBe(119);
+    }
+    expect(computeReductionFactors('1996-02-01', '2027-06-15', 'CONSERVATIVE_PRE_2005').m1).toBe(118);
+  });
+
   it('não aplica FR1 a imóvel comprado em dezembro de 2005', () => {
     const f = computeReductionFactors('2005-12-31', '2005-12-31', 'CONSERVATIVE_PRE_2005');
     expect([f.m1, f.m2, f.fr1]).toEqual([0, 1, 1]);
@@ -77,6 +85,35 @@ describe('fatores de redução (Lei 11.196/2005, art. 40)', () => {
   it('não reduz com datas vazias ou venda antes da compra', () => {
     expect(computeReductionFactors('', '2026-01-01', 'ALTERNATIVE_GCAP_ALL').combinedFactor).toBe(1);
     expect(computeReductionFactors('2026-02-01', '2026-01-01', 'ALTERNATIVE_GCAP_ALL').combinedFactor).toBe(1);
+  });
+});
+
+describe('redução de compras até 1988 (Lei 7.713/1988, art. 18)', () => {
+  it.each([
+    ['1950-01-01', 1],
+    ['1969-12-31', 1],
+    ['1970-01-01', 0.95],
+    ['1980-01-01', 0.45],
+    ['1988-12-31', 0.05],
+    ['1989-01-01', 0],
+    ['', 0],
+  ])('compra em %s reduz %d', (date, reduction) => {
+    expect(computeArt18Reduction(date)).toBe(reduction);
+  });
+
+  it('aplica antes dos fatores FR1 e FR2', () => {
+    const c = calculatePropertyTax(
+      property({
+        acquisitionDate: '1980-01-10',
+        estimatedSaleDate: '2027-06-15',
+        originalAcquisitionCost: 100_000,
+        estimatedSaleValue: 1_000_000,
+      }),
+      'CONSERVATIVE_PRE_2005'
+    );
+    // 900.000 x 55% / (1,006^119 x 1,0035^259) = 98.275,43; 15% = 14.741,31
+    expect(c.baseC2).toBeCloseTo((900_000 * 0.55) / (1.006 ** 119 * 1.0035 ** 259), 1);
+    expect(c.irC2).toBeCloseTo(14_741.31, 1);
   });
 });
 
@@ -122,6 +159,11 @@ describe('gatilhos de IBS/CBS (LC 214/2025, art. 251)', () => {
     expect(rent(3, 300_000)).toBe(false);
     expect(rent(4, 240_000)).toBe(false);
     expect(rent(4, 240_001)).toBe(true);
+  });
+
+  it('avisa que a estimativa por ano não inclui o gatilho de locação', () => {
+    const rent = { ...settings, rentedPropertiesCount: 4, annualRentalIncome: 300_000 };
+    expect(evaluatePortfolioIbsCbs([recent('1')], rent).alerts.join()).toMatch(/não considera o gatilho de locação/);
   });
 
   it('separa uma obra própria recente de duas', () => {

@@ -165,6 +165,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                     </span>
                     <div className="text-[11px] text-slate-400 mt-0.5">
                       m1:{c.m1} | m2:{c.m2}
+                      {c.art18Reduction > 0 && ` | −${Math.round(c.art18Reduction * 100)}%`}
                     </div>
                   </td>
 

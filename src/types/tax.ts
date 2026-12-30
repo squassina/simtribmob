@@ -54,6 +54,7 @@ export interface PropertyTaxCalculation {
   m2: number;
   fr1: number;
   fr2: number;
+  art18Reduction: number; // Lei 7.713/1988, art. 18 (compras ate 1988)
   combinedFactor: number;
 
   // Bases e IR por Cenario
