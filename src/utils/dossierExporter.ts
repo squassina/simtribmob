@@ -70,6 +70,9 @@ export function generateMarkdownDossier(
     ...result.calculations.flatMap((c) => [
       `### ${c.property.name} (${getPropertyTypeLabel(c.property.propertyType)})`,
       `- **Ganho Bruto (Cenário 1):** ${formatBRL(c.property.estimatedSaleValue)} - ${formatBRL(c.property.originalAcquisitionCost)} = **${formatBRL(c.grossGain)}** (IR: ${formatBRL(c.irC1)})`,
+      ...(c.art18Reduction > 0
+        ? [`- **Redução de imóvel comprado até 1988 (Lei 7.713/1988, art. 18):** ${Math.round(c.art18Reduction * 100)}% do ganho, já incluída no Fator Combinado`]
+        : []),
       `- **Fatores de Redução (Lei 11.196/2005, art. 40):** m1 = ${c.m1} meses (FR1 = ${formatFactor(c.fr1)}) | m2 = ${c.m2} meses (FR2 = ${formatFactor(c.fr2)}) | Fator Combinado = **${formatFactor(c.combinedFactor)}**`,
       `- **Base Tributável Cenário 2 (FR1/FR2 sem custos extras):** ${formatBRL(c.baseC2)} (IR: ${formatBRL(c.irC2)})`,
       `- **Custo Fiscal Recomposto:** ${formatBRL(c.property.originalAcquisitionCost)} (original) + ${formatBRL(c.property.acquisitionExpenses)} (ITBI/cartório) + ${formatBRL(c.property.documentedImprovements)} (benfeitorias/obra) = **${formatBRL(c.totalFiscalCost)}**`,

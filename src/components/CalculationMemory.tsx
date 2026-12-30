@@ -30,7 +30,7 @@ export const CalculationMemory: React.FC<CalculationMemoryProps> = ({ result }) 
                 <div>
                   <h3 className="font-bold text-slate-900 text-sm">{p.name}</h3>
                   <p className="text-xs text-slate-500">
-                    Fator Combinado: <span className="font-mono font-semibold text-slate-800">{formatFactor(c.combinedFactor)}</span> (m1 = {c.m1}m • m2 = {c.m2}m)
+                    Fator Combinado: <span className="font-mono font-semibold text-slate-800">{formatFactor(c.combinedFactor)}</span> (m1 = {c.m1}m • m2 = {c.m2}m{c.art18Reduction > 0 && ` • art. 18 da Lei 7.713: −${Math.round(c.art18Reduction * 100)}%`})
                   </p>
                 </div>
                 <span className="text-xs font-semibold px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">

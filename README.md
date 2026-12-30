@@ -2,7 +2,7 @@
 
 Aplicação web estática (*client-side*) desenvolvida em **React + TypeScript + Vite + Tailwind CSS** para planejamento e auditoria tributária de carteiras imobiliárias em Pessoa Física, contemplando:
 
-- **IRPF sobre Ganho de Capital:** Cálculo da tabela progressiva (Lei nº 8.981/1995), fatores de redução `FR1` e `FR2` (Lei nº 11.196/2005, art. 40) com alternância entre **Hipótese Conservadora (Pré-2005)** e **Hipótese Alternativa (Simulação GCAP)**, recomposição documental de custos históricos (IN SRF nº 84/2001) e isenção por reinvestimento residencial em 180 dias (art. 39).
+- **IRPF sobre Ganho de Capital:** Cálculo da tabela progressiva (Lei nº 8.981/1995), fatores de redução `FR1` e `FR2` (Lei nº 11.196/2005, art. 40), com `FR1` contado a partir de janeiro de 1996 para compras anteriores (§ 2º), e a redução de 5% a 100% para compras até 1988 ([Lei nº 7.713/1988, art. 18](https://www.planalto.gov.br/ccivil_03/leis/l7713.htm)), com alternância entre **Hipótese Conservadora (Pré-2005)** e **Hipótese Alternativa (Simulação GCAP)**, recomposição documental de custos históricos (IN SRF nº 84/2001) e isenção por reinvestimento residencial em 180 dias (art. 39).
 - **Reforma Tributária (LC nº 214/2025, art. 251):** Avaliação dos gatilhos objetivos de incidência de IBS/CBS para Pessoa Física (posse < 5 anos, construções próprias e aluguéis).
 - **Privacidade Total:** Inicia completamente vazio (*clean slate*), sem envio de dados patrimoniais a servidores externos (`localStorage` + exportação/importação `.json` e geração de **Dossiê Técnico Preparatório em `.md`**).
 
@@ -30,7 +30,7 @@ O imposto de renda sobre o ganho de capital não muda em 2027.
 npm test
 ```
 
-Os testes cobrem `src/utils/taxEngine.ts`: a tabela progressiva em cada limite de faixa, os meses e fatores `FR1` e `FR2`, os cinco cenários de um imóvel, a isenção do art. 39 e os gatilhos e a estimativa de IBS/CBS por ano. Os valores esperados foram calculados a partir das alíquotas e fórmulas citadas acima. Nenhum profissional da área tributária revisou os casos.
+Os testes cobrem `src/utils/taxEngine.ts`: a tabela progressiva em cada limite de faixa, os meses e fatores `FR1` e `FR2`, as compras antes de 1996 e de 1989, os cinco cenários de um imóvel, a isenção do art. 39 e os gatilhos e a estimativa de IBS/CBS por ano. Os valores esperados foram calculados a partir das alíquotas e fórmulas citadas acima. Nenhum profissional da área tributária revisou os casos.
 
 ---
 
