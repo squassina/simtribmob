@@ -1,7 +1,7 @@
 import React from 'react';
 import { ShieldCheck, AlertCircle, CheckCircle2, HelpCircle } from 'lucide-react';
 import { PortfolioIbsCbsSummary, PortfolioSettings } from '../types/tax';
-import { formatDateBR, getPropertyTypeLabel, getRiskBadgeConfig } from '../utils/formatters';
+import { formatBRL, formatDateBR, getPropertyTypeLabel, getRiskBadgeConfig } from '../utils/formatters';
 
 interface IbsCbsAnalyzerProps {
   ibsCbs: PortfolioIbsCbsSummary;
@@ -26,7 +26,7 @@ export const IbsCbsAnalyzer: React.FC<IbsCbsAnalyzerProps> = ({
               Auditoria de Enquadramento IBS / CBS — LC nº 214/2025 (Art. 251)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Avaliação dos gatilhos objetivos para Pessoa Física (2026: ano-teste • 2027+: cobrança efetiva).
+              Avaliação dos gatilhos objetivos para Pessoa Física (2026: ano-teste • cobrança efetiva a partir de 01/03/2027, por decisão do STF ainda sujeita a referendo).
             </p>
           </div>
           <span
@@ -44,22 +44,22 @@ export const IbsCbsAnalyzer: React.FC<IbsCbsAnalyzerProps> = ({
               Trava 1: Prazo de 5 Anos (Revendas)
             </div>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              Imóveis mantidos por <strong>5 anos ou mais</strong> ficam fora da contagem. O gatilho só dispara se vender <strong>mais de 3 imóveis</strong> adquiridos há menos de 5 anos no ano anterior.
+              Imóveis mantidos por <strong>5 anos ou mais</strong> ficam fora da contagem. O gatilho só dispara se vender <strong>mais de 3 imóveis</strong> adquiridos há menos de 5 anos em um mesmo ano.
             </p>
             <div className="mt-2.5 text-xs font-semibold text-slate-800">
-              Na carteira atual: {ibsCbs.shortTermResaleCount} de 3 permitidos
+              No ano com mais vendas: {ibsCbs.shortTermResaleCount} de 3 permitidas
             </div>
           </div>
 
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
             <div className="text-xs font-bold text-slate-900">
-              Trava 2: Construção Própria (1 em 5 Anos)
+              Trava 2: Construção Própria (1 por Ano)
             </div>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              A Pessoa Física pode vender até <strong>1 imóvel construído por ela mesma</strong> dentro do prazo de 5 anos sem virar contribuinte habitual (desde que não haja atividade empresarial).
+              A Pessoa Física pode vender até <strong>1 imóvel construído por ela mesma</strong> há menos de 5 anos, por ano, sem virar contribuinte habitual (desde que não haja atividade empresarial).
             </p>
             <div className="mt-2.5 text-xs font-semibold text-slate-800">
-              Na carteira atual: {ibsCbs.shortTermSelfBuiltCount} de 1 permitido
+              No ano com mais vendas: {ibsCbs.shortTermSelfBuiltCount} de 1 permitida
             </div>
           </div>
 
@@ -68,7 +68,7 @@ export const IbsCbsAnalyzer: React.FC<IbsCbsAnalyzerProps> = ({
               Trava 3: Receita de Aluguéis (Opcional)
             </div>
             <p className="text-[11px] text-slate-600 leading-relaxed">
-              Gatilho dispara se possuir <strong>&gt; 3 imóveis locados</strong> e receita anual <strong>&gt; R$ 240.000,00</strong>.
+              Gatilho dispara se possuir <strong>&gt; 3 imóveis locados</strong> e receita anual <strong>&gt; R$ 240.000,00</strong>. O valor é corrigido pelo IPCA.
             </p>
             <div className="grid grid-cols-2 gap-2 pt-1">
               <div>
@@ -124,6 +124,43 @@ export const IbsCbsAnalyzer: React.FC<IbsCbsAnalyzerProps> = ({
           </div>
         )}
       </div>
+
+      {ibsCbs.years.length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <h3 className="text-sm font-bold text-slate-900">Vendas por Ano e Estimativa de IBS/CBS</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left tabular-nums">
+              <thead className="text-slate-500">
+                <tr>
+                  <th className="py-1.5 pr-4 font-semibold">Ano</th>
+                  <th className="py-1.5 pr-4 font-semibold">Posse &lt; 5 anos</th>
+                  <th className="py-1.5 pr-4 font-semibold">Obra própria &lt; 5 anos</th>
+                  <th className="py-1.5 pr-4 font-semibold">Vendas tributadas</th>
+                  <th className="py-1.5 font-semibold">IBS + CBS estimado</th>
+                </tr>
+              </thead>
+              <tbody className="text-slate-800 divide-y divide-slate-100">
+                {ibsCbs.years.map((y) => (
+                  <tr key={y.year}>
+                    <td className="py-1.5 pr-4 font-semibold">{y.year}</td>
+                    <td className="py-1.5 pr-4">{y.resaleCount} de 3</td>
+                    <td className="py-1.5 pr-4">{y.selfBuiltCount} de 1</td>
+                    <td className="py-1.5 pr-4">{y.taxedPropertyIds.length}</td>
+                    <td className="py-1.5">
+                      {y.estimatedTax === null ? 'Alíquota ainda não definida' : formatBRL(y.estimatedTax)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            Estimativa de 2027: 5,25% (CBS de 10,4% mais IBS de 0,1%, com redução de 50%) sobre a venda menos o
+            custo de aquisição. Não inclui a correção do custo pelo IPCA, o valor de referência, o redutor social
+            nem créditos, que podem diminuir o valor. Não considera a atividade comercial marcada no imóvel.
+          </p>
+        </div>
+      )}
 
       {/* Tese Individualizada por Imovel */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">

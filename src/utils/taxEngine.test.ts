@@ -133,6 +133,46 @@ describe('gatilhos de IBS/CBS (LC 214/2025, art. 251)', () => {
   });
 });
 
+describe('IBS/CBS por ano a partir de 2027', () => {
+  const sale = (id: string, estimatedSaleDate: string) =>
+    property({ id, acquisitionDate: '2025-01-01', estimatedSaleDate });
+  const years = (...items: PropertyItem[]) => evaluatePortfolioIbsCbs(items, settings).years;
+
+  it('não soma vendas de anos diferentes', () => {
+    const list = [sale('1', '2027-04-01'), sale('2', '2027-05-01'), sale('3', '2028-04-01'), sale('4', '2028-05-01')];
+    const r = evaluatePortfolioIbsCbs(list, settings);
+    expect(r.shortTermResaleCount).toBe(2);
+    expect(r.alerts).toHaveLength(0);
+  });
+
+  it('tributa só a 4ª venda no próprio ano, em 5,25% do ganho', () => {
+    const [y] = years(...['04', '05', '06', '07'].map((m) => sale(m, `2027-${m}-01`)));
+    expect(y.taxedPropertyIds).toEqual(['07']);
+    expect(y.estimatedTax).toBe(31_500); // (1.000.000 - 400.000) x 5,25%
+  });
+
+  it('não cobra em venda anterior a 1º de março de 2027', () => {
+    const [y] = years(...['01-10', '01-20', '02-01', '02-28'].map((d) => sale(d, `2027-${d}`)));
+    expect(y.resaleCount).toBe(4);
+    expect(y.taxedPropertyIds).toEqual([]);
+    expect(y.estimatedTax).toBe(0);
+  });
+
+  it('alcança as vendas do ano seguinte e não inventa a alíquota de 2028', () => {
+    const list = ['04', '05', '06', '07'].map((m) => sale(m, `2027-${m}-01`));
+    const next = years(...list, sale('next', '2028-02-01'))[1];
+    expect(next.taxedPropertyIds).toEqual(['next']);
+    expect(next.estimatedTax).toBeNull();
+  });
+
+  it('tira da contagem quem completa exatamente 5 anos de posse', () => {
+    const at = (date: string) =>
+      years(property({ acquisitionDate: '2022-03-01', estimatedSaleDate: date }))[0].resaleCount;
+    expect(at('2027-02-28')).toBe(1);
+    expect(at('2027-03-01')).toBe(0);
+  });
+});
+
 describe('carteira', () => {
   it('soma o imposto por imóvel, sem juntar os ganhos em uma faixa só', () => {
     const big = (id: string) => property({ id, originalAcquisitionCost: 0, estimatedSaleValue: 5_000_000 });

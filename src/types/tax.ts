@@ -96,10 +96,19 @@ export interface PropertyIbsCbsAssessment {
   reasons: string[];
 }
 
+export interface IbsCbsYearSummary {
+  year: number;
+  resaleCount: number; // vendas do ano com posse inferior a 5 anos
+  selfBuiltCount: number; // vendas do ano de obra propria com menos de 5 anos
+  taxedPropertyIds: string[]; // vendas alcancadas por IBS/CBS no ano
+  estimatedTax: number | null; // null: aliquotas do ano ainda nao conhecidas
+}
+
 export interface PortfolioIbsCbsSummary {
   assessments: PropertyIbsCbsAssessment[];
-  shortTermResaleCount: number; // > 3 dispara gatilho objetivo
-  shortTermSelfBuiltCount: number; // > 1 dispara gatilho objetivo
+  years: IbsCbsYearSummary[];
+  shortTermResaleCount: number; // maior contagem em um mesmo ano; > 3 dispara
+  shortTermSelfBuiltCount: number; // maior contagem em um mesmo ano; > 1 dispara
   rentalTriggerActive: boolean;
   consolidatedRisk: IbsCbsRiskLevel;
   alerts: string[];

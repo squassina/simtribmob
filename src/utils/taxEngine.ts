@@ -1,6 +1,7 @@
 import {
   FRHypothesisMode,
   IbsCbsRiskLevel,
+  IbsCbsYearSummary,
   PortfolioIbsCbsSummary,
   PortfolioSettings,
   PortfolioSimulationResult,
@@ -182,6 +183,69 @@ function diffInYears(startDateStr: string, endDateStr: string): number {
   return Math.max(0, diffMs / (1000 * 60 * 60 * 24 * 365.25));
 }
 
+function isWithinFiveYears(startDateStr: string, endDateStr: string): boolean {
+  const limit = new Date(`${startDateStr}T00:00:00`);
+  const end = new Date(`${endDateStr}T00:00:00`);
+  if (Number.isNaN(limit.getTime()) || Number.isNaN(end.getTime())) return true;
+  limit.setFullYear(limit.getFullYear() + 5);
+  return end < limit;
+}
+
+/** Parametros de IBS/CBS conferidos em 30/12/2026. As fontes estao no README. */
+export const IBS_CBS_2027 = {
+  // Decisao do STF de 21/12/2026, ainda sujeita a referendo do plenario
+  chargeStart: '2027-03-01',
+  // CBS: referencia de 10,5% (Resolucao do Senado 61/2026) menos 0,1 ponto (LC 214, art. 347)
+  cbsRate: 0.104,
+  ibsRate: 0.001,
+  propertySaleReduction: 0.5,
+  // O limite de aluguel e corrigido pelo IPCA todo mes (art. 251, par. 5); aqui fica o valor original
+  rentalLimit: 240_000,
+  rentalSameYearFactor: 1.2,
+};
+
+/**
+ * Art. 251: o vendedor vira contribuinte se passou do limite no ano anterior (par. 1) ou,
+ * no proprio ano, nas vendas que excedem o limite (par. 2).
+ */
+function evaluateYears(assessments: PropertyIbsCbsAssessment[]): IbsCbsYearSummary[] {
+  const saleYear = (a: PropertyIbsCbsAssessment) => Number(a.property.estimatedSaleDate.slice(0, 4));
+  const inYear = (year: number) =>
+    assessments
+      .filter((a) => saleYear(a) === year)
+      .sort((a, b) => a.property.estimatedSaleDate.localeCompare(b.property.estimatedSaleDate));
+  const resales = (list: PropertyIbsCbsAssessment[]) => list.filter((a) => a.countsTowardResaleTrigger);
+  const selfBuilt = (list: PropertyIbsCbsAssessment[]) => list.filter((a) => a.countsTowardSelfBuiltTrigger);
+
+  return [...new Set(assessments.map(saleYear))]
+    .filter((year) => year > 0)
+    .sort((a, b) => a - b)
+    .map((year) => {
+      const sales = inYear(year);
+      const previous = inYear(year - 1);
+      const exceededBefore = resales(previous).length > 3 || selfBuilt(previous).length > 1;
+      const reached = exceededBefore
+        ? sales
+        : sales.filter((a) => resales(sales).slice(3).includes(a) || selfBuilt(sales).slice(1).includes(a));
+      const taxed = reached.filter((a) => a.property.estimatedSaleDate >= IBS_CBS_2027.chargeStart);
+
+      // Em 2028 a CBS ainda nao foi fixada
+      const ratesKnown = year <= 2027;
+      const rate = (IBS_CBS_2027.cbsRate + IBS_CBS_2027.ibsRate) * (1 - IBS_CBS_2027.propertySaleReduction);
+      const base = taxed.reduce(
+        (sum, a) => sum + Math.max(0, a.property.estimatedSaleValue - a.property.originalAcquisitionCost),
+        0
+      );
+      return {
+        year,
+        resaleCount: resales(sales).length,
+        selfBuiltCount: selfBuilt(sales).length,
+        taxedPropertyIds: taxed.map((a) => a.property.id),
+        estimatedTax: taxed.length === 0 ? 0 : ratesKnown ? round2(base * rate) : null,
+      };
+    });
+}
+
 export function evaluatePortfolioIbsCbs(
   properties: PropertyItem[],
   settings: PortfolioSettings
@@ -192,9 +256,10 @@ export function evaluatePortfolioIbsCbs(
       ? diffInYears(p.constructionCompletionDate || p.acquisitionDate, p.estimatedSaleDate)
       : null;
 
-    const countsTowardResaleTrigger = holdingYears < 5;
+    const countsTowardResaleTrigger = isWithinFiveYears(p.acquisitionDate, p.estimatedSaleDate);
     const countsTowardSelfBuiltTrigger =
-      p.selfBuilt && yearsSinceConstruction !== null && yearsSinceConstruction < 5;
+      p.selfBuilt &&
+      isWithinFiveYears(p.constructionCompletionDate || p.acquisitionDate, p.estimatedSaleDate);
 
     const reasons: string[] = [];
     let riskLevel: IbsCbsRiskLevel = 'MUITO_BAIXO';
@@ -205,7 +270,7 @@ export function evaluatePortfolioIbsCbs(
       );
     } else {
       reasons.push(
-        `Posse estimada de ${holdingYears.toFixed(1).replace('.', ',')} anos (inferior a 5 anos: entra no cômputo do limite anual de 3 imóveis).`
+        `Posse estimada de ${holdingYears.toFixed(1).replace('.', ',')} anos (inferior a 5 anos: entra no limite de 3 vendas por ano).`
       );
     }
 
@@ -250,25 +315,34 @@ export function evaluatePortfolioIbsCbs(
     };
   });
 
-  const shortTermResaleCount = assessments.filter((a) => a.countsTowardResaleTrigger).length;
-  const shortTermSelfBuiltCount = assessments.filter((a) => a.countsTowardSelfBuiltTrigger).length;
+  const years = evaluateYears(assessments);
+  const shortTermResaleCount = Math.max(0, ...years.map((y) => y.resaleCount));
+  const shortTermSelfBuiltCount = Math.max(0, ...years.map((y) => y.selfBuiltCount));
   const rentalTriggerActive =
-    settings.rentedPropertiesCount > 3 && settings.annualRentalIncome > 240_000;
+    settings.rentedPropertiesCount > 3 && settings.annualRentalIncome > IBS_CBS_2027.rentalLimit;
 
   const alerts: string[] = [];
-  if (shortTermResaleCount > 3) {
-    alerts.push(
-      `Gatilho objetivo atingido: ${shortTermResaleCount} imóveis com posse inferior a 5 anos alienados no mesmo período (limite legal: 3 imóveis).`
-    );
-  }
-  if (shortTermSelfBuiltCount > 1) {
-    alerts.push(
-      `Gatilho de construção própria atingido: ${shortTermSelfBuiltCount} imóveis construídos pelo proprietário alienados em menos de 5 anos (limite legal: 1 imóvel).`
-    );
+  for (const y of years) {
+    if (y.resaleCount > 3) {
+      alerts.push(
+        `Gatilho objetivo atingido em ${y.year}: ${y.resaleCount} vendas de imóveis com posse inferior a 5 anos (limite legal: 3 no ano). A regra alcança as vendas que passam do limite em ${y.year} e as vendas de ${y.year + 1}.`
+      );
+    }
+    if (y.selfBuiltCount > 1) {
+      alerts.push(
+        `Gatilho de construção própria atingido em ${y.year}: ${y.selfBuiltCount} vendas de imóveis construídos pelo proprietário há menos de 5 anos (limite legal: 1 no ano). A regra alcança as vendas que passam do limite em ${y.year} e as vendas de ${y.year + 1}.`
+      );
+    }
   }
   if (rentalTriggerActive) {
+    const sameYear =
+      settings.annualRentalIncome > IBS_CBS_2027.rentalLimit * IBS_CBS_2027.rentalSameYearFactor;
     alerts.push(
-      'Gatilho de locação atingido: mais de 3 imóveis locados com receita anual superior a R$ 240.000,00.'
+      `Gatilho de locação atingido: mais de 3 imóveis locados com receita anual superior a R$ 240.000,00 (valor original, corrigido pelo IPCA). ${
+        sameYear
+          ? 'A receita também passa de 120% do limite, o que antecipa o enquadramento para o próprio ano.'
+          : 'O enquadramento vale a partir do ano seguinte.'
+      }`
     );
   }
   if (properties.some((p) => p.commercialActivity)) {
@@ -284,15 +358,16 @@ export function evaluatePortfolioIbsCbs(
     consolidatedRisk = 'BAIXO';
   }
 
-  // Se houver exatamente 1 construcao propria recente e outras vendas no mesmo ano, destacar necessidade de conferencia do Habite-se
+  // Se houver exatamente 1 construcao propria recente no mesmo ano, destacar necessidade de conferencia do Habite-se
   if (shortTermSelfBuiltCount === 1 && alerts.length === 0) {
     alerts.push(
-      'Ponto de atenção registral: há 1 imóvel construído pelo próprio contribuinte dentro do horizonte de 5 anos. Validar data exata do Habite-se e evitar alienar segunda obra própria no mesmo quinquênio.'
+      'Ponto de atenção registral: há venda de imóvel construído pelo próprio contribuinte há menos de 5 anos. Validar a data exata do Habite-se antes de vender uma segunda obra própria no mesmo ano.'
     );
   }
 
   return {
     assessments,
+    years,
     shortTermResaleCount,
     shortTermSelfBuiltCount,
     rentalTriggerActive,

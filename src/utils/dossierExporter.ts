@@ -84,8 +84,14 @@ export function generateMarkdownDossier(
     '## 5. ANÁLISE PRELIMINAR DE IBS/CBS (LC Nº 214/2025, ART. 251)',
     '',
     `- **Risco Consolidado da Operação:** **${riskLabel}**`,
-    `- **Imóveis com posse inferior a 5 anos:** ${result.ibsCbs.shortTermResaleCount} (gatilho objetivo dispara acima de 3 imóveis no ano-calendário anterior)`,
-    `- **Imóveis construídos pelo proprietário alienados em menos de 5 anos:** ${result.ibsCbs.shortTermSelfBuiltCount} (gatilho objetivo dispara acima de 1 imóvel no ano-calendário anterior)`,
+    `- **Imóveis com posse inferior a 5 anos:** ${result.ibsCbs.shortTermResaleCount} no ano com mais vendas (gatilho objetivo dispara acima de 3 no mesmo ano)`,
+    `- **Imóveis construídos pelo proprietário alienados em menos de 5 anos:** ${result.ibsCbs.shortTermSelfBuiltCount} no ano com mais vendas (gatilho objetivo dispara acima de 1 no mesmo ano)`,
+    ...result.ibsCbs.years
+      .filter((y) => y.taxedPropertyIds.length > 0)
+      .map(
+        (y) =>
+          `- **IBS/CBS em ${y.year}:** ${y.taxedPropertyIds.length} venda(s) alcançada(s). Estimativa: ${y.estimatedTax === null ? 'alíquota ainda não definida' : formatBRL(y.estimatedTax)}, sem correção do custo pelo IPCA, redutor social ou créditos.`
+      ),
     '',
     ...result.ibsCbs.assessments.flatMap((a) => [
       `### ${a.property.name} — Risco ${getRiskBadgeConfig(a.riskLevel).label}`,
